@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Capture what's playing via PipeWire and stream volume levels to the Nano.
+
+Runs `pw-record` on the default sink's monitor, computes an RMS level per
+~16ms block, auto-scales it around the average volume, and sends frames of [0xFF, level 0-254] over
+USB serial. Needs pyserial and numpy.
+"""
+
+import argparse
+import subprocess
+import sys
+import time
+
+import numpy as np
+import serial
+
+RATE = 48000
+FPS = 60
+BLOCK = RATE // FPS          # samples per frame
+SYNC = 0xFF
+AVG_SECONDS = 3        # how quickly the auto gain follows volume changes
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--port", default="/dev/ttyUSB0")
+    ap.add_argument("--baud", type=int, default=115200)
+    ap.add_argument("--target", help="PipeWire node to capture (default: what's playing on the default output)")
+    ap.add_argument("--range", type=float, default=12.0, help="dB range across the whole strip; smaller = more sensitive (default 12)")
+    ap.add_argument("--floor", type=float, default=-60.0, help="dBFS treated as silence (default -60)")
+    ap.add_argument("--verbose", "-v", action="store_true", help="print a level meter in the terminal")
+    args = ap.parse_args()
+
+    ser = serial.Serial(args.port, args.baud)
+    time.sleep(2)            # opening the port resets the Nano; let the bootloader finish
+
+    cmd = ["pw-record", "--raw", "--rate", str(RATE), "--channels", "1", "--format", "s16"]
+    if args.target:
+        cmd += ["--target", args.target]
+    else:
+        cmd += ["-P", "stream.capture.sink=true"]
+    cmd.append("-")
+    rec = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+
+    avg_db = -20.0   # auto-gain reference, follows the average level
+    try:
+        while True:
+            data = rec.stdout.read(BLOCK * 2)
+            if len(data) < BLOCK * 2:
+                sys.exit("pw-record stopped")
+            x = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768.0
+            rms = float(np.sqrt(np.mean(x * x)))
+            db = 20 * np.log10(rms + 1e-9)
+
+            # Auto gain: the running average volume sits at the middle of the
+            # strip, and louder moments push it out by up to range/2 dB.
+            if db > args.floor:
+                avg_db += (db - avg_db) / (AVG_SECONDS * FPS)
+                level = 0.5 + (db - avg_db) / args.range
+            else:
+                level = 0.0
+            level = int(round(min(max(level, 0.0), 1.0) * 254))
+
+            ser.write(bytes((SYNC, level)))
+            if args.verbose:
+                bar = "#" * (level * 50 // 254)
+                print(f"\r{db:6.1f} dB |{bar:<50}|", end="", flush=True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        ser.write(bytes((SYNC, 0)))
+        rec.terminate()
+        ser.close()
+
+
+if __name__ == "__main__":
+    main()
