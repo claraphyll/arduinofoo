@@ -1,5 +1,9 @@
 pio := "uvx --from platformio pio"
 
+# List the recipes
+default:
+    @just --list
+
 # Build and flash the Nano (stop the visualizer first, it holds the serial port)
 flash:
     {{pio}} run -t upload
