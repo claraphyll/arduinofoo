@@ -26,7 +26,7 @@ def main():
     ap.add_argument("--port", default="/dev/ttyUSB0")
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--target", help="PipeWire node to capture (default: what's playing on the default output)")
-    ap.add_argument("--range", type=float, default=12.0, help="dB range across the whole strip; smaller = more sensitive (default 12)")
+    ap.add_argument("--range", type=float, default=16.0, help="dB range across the whole strip; smaller = more sensitive (default 16)")
     ap.add_argument("--floor", type=float, default=-60.0, help="dBFS treated as silence (default -60)")
     ap.add_argument("--verbose", "-v", action="store_true", help="print a level meter in the terminal")
     args = ap.parse_args()
