@@ -5,7 +5,7 @@
 #define NUM_LEDS   30
 #define BRIGHTNESS 40   // 0-255, kept low so USB power is enough
 
-enum Mode { RAINBOW, PURPLE_WAVE };
+enum Mode { RAINBOW, PURPLE_WAVE, COLOR_TEST };
 const Mode MODE = PURPLE_WAVE;   // pick the animation here
 
 Adafruit_NeoPixel strip(NUM_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
@@ -15,6 +15,14 @@ void rainbow() {
   static uint16_t firstHue = 0;
   strip.rainbow(firstHue);
   firstHue += 256;  // full cycle = 65536, so ~256 steps
+}
+
+// Whole strip solid red, then green, then blue, each channel at full value
+// (BRIGHTNESS still applies), one second each. Handy for checking wiring and
+// the strip's colour order.
+void colorTest() {
+  const uint32_t colors[] = {0xFF0000, 0x00FF00, 0x0000FF};
+  strip.fill(colors[(millis() / 1000) % 3]);
 }
 
 // Background for the purple wave: the bisexual pride flag laid along the
@@ -163,6 +171,7 @@ void loop() {
   switch (MODE) {
     case RAINBOW:     rainbow();    break;
     case PURPLE_WAVE: purpleWave(); break;
+    case COLOR_TEST:  colorTest();  break;
   }
   strip.show();
 }
