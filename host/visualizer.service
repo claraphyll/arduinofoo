@@ -1,0 +1,14 @@
+[Unit]
+Description=USB LED strip music visualizer
+After=pipewire.service pipewire-pulse.service
+Wants=pipewire.service
+# Keep retrying forever, e.g. while the Nano is unplugged
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 @REPO@/host/visualizer.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

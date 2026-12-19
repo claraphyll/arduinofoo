@@ -7,6 +7,7 @@ USB serial. Needs pyserial and numpy.
 """
 
 import argparse
+import signal
 import subprocess
 import sys
 import time
@@ -30,6 +31,9 @@ def main():
     ap.add_argument("--floor", type=float, default=-60.0, help="dBFS treated as silence (default -60)")
     ap.add_argument("--verbose", "-v", action="store_true", help="print a level meter in the terminal")
     args = ap.parse_args()
+
+    # systemd stops us with SIGTERM: treat it like Ctrl-C so the strip goes dark
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
 
     ser = serial.Serial(args.port, args.baud)
     time.sleep(2)            # opening the port resets the Nano; let the bootloader finish
