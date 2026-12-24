@@ -39,6 +39,8 @@ def main():
     time.sleep(2)            # opening the port resets the Nano; let the bootloader finish
 
     cmd = ["pw-record", "--raw", "--rate", str(RATE), "--channels", "1", "--format", "s16"]
+    # "Internal" keeps the stream out of volume mixers, which would show it as a microphone
+    cmd += ["-P", "media.class=Stream/Input/Audio/Internal"]
     if args.target:
         cmd += ["--target", args.target]
     else:
