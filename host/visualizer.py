@@ -7,6 +7,7 @@ USB serial. Needs pyserial and numpy.
 """
 
 import argparse
+import json
 import signal
 import subprocess
 import sys
@@ -22,11 +23,25 @@ SYNC = 0xFF
 AVG_SECONDS = 3        # how quickly the auto gain follows volume changes
 
 
+def is_sink(target):
+    """Whether a PipeWire node (name or serial) is an output, recorded via its monitor.
+
+    pw-record can't find an output without stream.capture.sink, but with it an
+    input is silently replaced by the default output, so we have to look.
+    """
+    dump = subprocess.run(["pw-dump"], stdout=subprocess.PIPE, check=True).stdout
+    for obj in json.loads(dump):
+        props = (obj.get("info") or {}).get("props") or {}
+        if target in (props.get("node.name"), str(props.get("object.serial"))) and "media.class" in props:
+            return props["media.class"].startswith("Audio/Sink")
+    sys.exit(f"no PipeWire node called {target!r}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--port", default="/dev/ttyUSB0")
     ap.add_argument("--baud", type=int, default=115200)
-    ap.add_argument("--target", help="PipeWire node to capture (default: what's playing on the default output)")
+    ap.add_argument("--target", help="PipeWire node to capture, by name or serial (default: what's playing on the default output)")
     ap.add_argument("--range", type=float, default=16.0, help="dB range across the whole strip; smaller = more sensitive (default 16)")
     ap.add_argument("--floor", type=float, default=-60.0, help="dBFS treated as silence (default -60)")
     ap.add_argument("--verbose", "-v", action="store_true", help="print a level meter in the terminal")
@@ -43,7 +58,7 @@ def main():
     cmd += ["-P", "media.class=Stream/Input/Audio/Internal"]
     if args.target:
         cmd += ["--target", args.target]
-    else:
+    if not args.target or is_sink(args.target):
         cmd += ["-P", "stream.capture.sink=true"]
     cmd.append("-")
     rec = subprocess.Popen(cmd, stdout=subprocess.PIPE)
